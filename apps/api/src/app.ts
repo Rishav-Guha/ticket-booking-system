@@ -431,11 +431,13 @@ export function createApp(
       category: string;
       dateTime: string;
       ticketPrice: number;
+      seatsAvailable: number;
     }>(database, `
       SELECT b.id, b.tickets, b.total_price AS totalPrice,
              b.booked_at AS bookedAt, b.status,
              e.id AS eventId, e.event_code AS eventCode, e.name AS eventName,
-             e.venue, e.category, e.date_time AS dateTime, e.ticket_price AS ticketPrice
+             e.venue, e.category, e.date_time AS dateTime, e.ticket_price AS ticketPrice,
+             e.seats_available AS seatsAvailable
       FROM bookings b
       JOIN events e ON e.id = b.event_id
       WHERE b.user_id = ?
@@ -456,7 +458,8 @@ export function createApp(
             venue: row.venue,
             category: row.category,
             dateTime: row.dateTime,
-            ticketPrice: row.ticketPrice
+            ticketPrice: row.ticketPrice,
+            seatsAvailable: row.seatsAvailable
           }
         };
       })

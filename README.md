@@ -11,10 +11,12 @@ Gather is a full-stack event discovery and ticket booking app built for the Incu
 - Filter by name, venue, category, date range, and ticket price.
 - Book one or more tickets, with availability checked and decremented atomically.
 - View personal bookings and cancel a booking before its event starts. Cancellation restores its seats.
+- See a booking immediately in **My tickets**; ticket details are cached per account in this browser and refreshed from the database when you sign in.
 - Manage events as an administrator: create, edit, delete, and add seats.
 - Persist user, event, and booking records in a local SQLite database.
+- Remember the signed-in email and session on this device without storing a raw password in browser storage.
 
-Ticket prices are displayed in INR; payment processing is intentionally outside this assessment's scope.
+Ticket prices are displayed in INR; payment processing is intentionally outside this assessment's scope. Account passwords are hashed with bcrypt by the API. Use your browser's built-in password manager if you want to save a password on your device.
 
 ## Technology
 

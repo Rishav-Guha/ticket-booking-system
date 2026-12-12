@@ -8,6 +8,7 @@ import {
   Clock3,
   Compass,
   Filter,
+  HardDriveDownload,
   Heart,
   LogIn,
   LogOut,
@@ -44,6 +45,7 @@ type Booking = {
   bookedAt: string;
   status: "confirmed" | "cancelled";
   event: Event;
+  savedInBrowser?: boolean;
 };
 type AuthResponse = { user: User; token: string };
 type View = "events" | "bookings" | "admin";
@@ -110,6 +112,57 @@ function categoryIcon(category: string) {
   return Music2;
 }
 
+function bookingStorageKey(userId: string): string {
+  return `gather-bookings:${userId}`;
+}
+
+function isStoredBooking(value: unknown): value is Booking {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const booking = value as Record<string, unknown>;
+  const event = booking.event;
+  if (typeof event !== "object" || event === null || Array.isArray(event)) return false;
+  const storedEvent = event as Record<string, unknown>;
+  return typeof booking.id === "string" &&
+    typeof booking.tickets === "number" &&
+    typeof booking.totalPrice === "number" &&
+    typeof booking.bookedAt === "string" &&
+    (booking.savedInBrowser === undefined || typeof booking.savedInBrowser === "boolean") &&
+    (booking.status === "confirmed" || booking.status === "cancelled") &&
+    typeof storedEvent.id === "string" &&
+    typeof storedEvent.eventCode === "string" &&
+    typeof storedEvent.name === "string" &&
+    typeof storedEvent.venue === "string" &&
+    typeof storedEvent.category === "string" &&
+    typeof storedEvent.dateTime === "string" &&
+    typeof storedEvent.ticketPrice === "number" &&
+    typeof storedEvent.seatsAvailable === "number";
+}
+
+function readStoredBookings(userId: string): Booking[] {
+  const key = bookingStorageKey(userId);
+  const stored = localStorage.getItem(key);
+  if (!stored) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stored) as unknown;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    localStorage.removeItem(key);
+    return [];
+  }
+
+  return Array.isArray(parsed) ? parsed.filter(isStoredBooking) : [];
+}
+
+function saveStoredBookings(userId: string, bookings: Booking[]): void {
+  localStorage.setItem(bookingStorageKey(userId), JSON.stringify(bookings));
+}
+
+function updateStoredBooking(bookings: Booking[], updated: Booking): Booking[] {
+  return [updated, ...bookings.filter((booking) => booking.id !== updated.id)];
+}
+
 function App() {
   const [user, setUser] = useState<User | null>(() => {
     const saved = localStorage.getItem("gather-user");
@@ -156,17 +209,28 @@ function App() {
   }, [filters, notify, token]);
 
   const loadBookings = useCallback(async () => {
-    if (!token) {
+    if (!token || !user) {
       setBookings([]);
       return;
     }
     try {
       const result = await api<{ bookings: Booking[] }>("/bookings/me", token);
-      setBookings(result.bookings);
+      const savedBookings = result.bookings.map((booking) => ({ ...booking, savedInBrowser: true }));
+      try {
+        saveStoredBookings(user.id, savedBookings);
+        setBookings(savedBookings);
+      } catch {
+        setBookings(result.bookings);
+        notify("Your tickets loaded, but this browser couldn't save a local copy.");
+      }
     } catch (error) {
       notify(error instanceof Error ? error.message : "Could not load bookings");
     }
-  }, [notify, token]);
+  }, [notify, token, user]);
+
+  useEffect(() => {
+    setBookings(user ? readStoredBookings(user.id) : []);
+  }, [user?.id]);
 
   useEffect(() => {
     void loadEvents(initialFilters);
@@ -188,6 +252,7 @@ function App() {
     setToken(result.token);
     localStorage.setItem("gather-user", JSON.stringify(result.user));
     localStorage.setItem("gather-token", result.token);
+    localStorage.setItem("gather-email", result.user.email);
     setAuthOpen(false);
     notify(`Welcome, ${result.user.name.split(" ")[0]}!`);
     void loadEvents();
@@ -208,15 +273,27 @@ function App() {
   }
 
   async function bookTickets(tickets: number) {
-    if (!bookingEvent || !token) return;
-    const result = await api<{ booking: Booking }>(`/events/${bookingEvent.id}/book`, token, {
+    if (!bookingEvent || !token || !user) return;
+    const result = await api<{
+      booking: Pick<Booking, "id" | "tickets" | "totalPrice" | "bookedAt" | "status">;
+    }>(`/events/${bookingEvent.id}/book`, token, {
       method: "POST",
       body: JSON.stringify({ tickets })
     });
+    const booking: Booking = { ...result.booking, event: bookingEvent };
+    const updatedBookings = updateStoredBooking(bookings, booking);
+    setBookings(updatedBookings);
     setBookingEvent(null);
-    notify(`${result.booking.tickets} ${result.booking.tickets === 1 ? "ticket" : "tickets"} booked — see you there!`);
-    await loadEvents();
-    if (view === "bookings") await loadBookings();
+    setView("bookings");
+    try {
+      const savedBookings = updatedBookings.map((item) => ({ ...item, savedInBrowser: true }));
+      saveStoredBookings(user.id, savedBookings);
+      setBookings(savedBookings);
+      notify(`${booking.tickets} ${booking.tickets === 1 ? "ticket" : "tickets"} booked and saved to this browser.`);
+    } catch {
+      notify("Your booking is confirmed, but this browser couldn't save a local copy. It is still available in My tickets.");
+    }
+    void loadEvents();
   }
 
   async function cancelBooking(booking: Booking) {
@@ -481,7 +558,7 @@ function App() {
               <div>
                 <p className="section-eyebrow"><span className="eyebrow-dot" /> YOUR PLANS</p>
                 <h1 className="mt-2 font-display text-[38px] font-bold tracking-[-1.5px]">My tickets</h1>
-                <p className="mt-2 text-sm text-slate-500">All your good plans, in one place.</p>
+                <p className="mt-2 text-sm text-slate-500">Your confirmed tickets are saved in this browser and synced to your account.</p>
               </div>
               <button className="button-dark" onClick={() => setView("events")}><Compass size={16} /> Discover events</button>
             </div>
@@ -655,6 +732,11 @@ function BookingCard({ booking, onCancel }: { booking: Booking; onCancel: () => 
           <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${booking.status === "confirmed" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
             {booking.status}
           </span>
+          {booking.savedInBrowser && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-lime-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-lime-800">
+              <HardDriveDownload size={12} /> Saved in browser
+            </span>
+          )}
         </div>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
           <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{eventDate(booking.event.dateTime)}</span>
@@ -722,12 +804,13 @@ function AuthModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (re
       <p className="mt-2 text-sm text-slate-500">{mode === "login" ? "Sign in to book and manage your tickets." : "Create an account to book your favourite experiences."}</p>
       <form className="mt-6 grid gap-4" onSubmit={submit}>
         {mode === "register" && <FormField label="Your name" name="name" placeholder="Alex Morgan" autoComplete="name" />}
-        <FormField label="Email address" name="email" placeholder="you@example.com" type="email" autoComplete="email" />
+        <FormField label="Email address" name="email" placeholder="you@example.com" type="email" autoComplete="email" defaultValue={mode === "login" ? localStorage.getItem("gather-email") ?? "" : undefined} />
         <FormField label="Password" name="password" placeholder="At least 8 characters" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} />
         {error && <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2.5 text-sm font-medium text-rose-700">{error}</p>}
         <button disabled={busy} className="button-dark mt-1 w-full justify-center py-3.5 disabled:opacity-60">
           {busy ? "One moment…" : mode === "login" ? "Sign in" : "Create account"} <ArrowRight size={16} />
         </button>
+        <p className="text-center text-[11px] leading-5 text-slate-400">Your email and sign-in session are remembered on this device. Gather never saves your password; your browser can offer to save it securely.</p>
       </form>
       <p className="mt-5 text-center text-sm text-slate-500">
         {mode === "login" ? "New around here? " : "Already have an account? "}

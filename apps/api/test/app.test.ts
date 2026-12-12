@@ -207,6 +207,7 @@ describe("Event Ticket Booking API", () => {
       .set("Authorization", `Bearer ${token}`);
     assert.equal(myBookings.body.bookings.length, 1);
     assert.equal(myBookings.body.bookings[0].status, "cancelled");
+    assert.equal(myBookings.body.bookings[0].event.seatsAvailable, 5);
 
     const events = await request(app).get("/api/events");
     assert.equal(events.body.events[0].seatsAvailable, 5);
