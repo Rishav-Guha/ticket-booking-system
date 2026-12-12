@@ -1,4 +1,4 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { seedSampleEvents } from "./seed.js";
 
 const apiDirectory = dirname(fileURLToPath(import.meta.url));
 const projectDirectory = resolve(apiDirectory, "..");
+dotenv.config({ path: resolve(projectDirectory, "../../.env") });
 const databasePath = resolve(projectDirectory, process.env.DATABASE_PATH ?? "../../data/events.sqlite");
 const jwtSecret = process.env.JWT_SECRET;
 const port = Number(process.env.PORT ?? 4000);

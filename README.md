@@ -27,7 +27,7 @@ Ticket prices are displayed in INR; payment processing is intentionally outside 
 
 Prerequisite: Node.js 22 or later with npm.
 
-1. Copy `.env.example` to `.env`.
+1. Copy `.env.example` to `.env`. The API reads `.env` from the repository root, including when started from its workspace.
 2. Set `JWT_SECRET` to a random secret of at least 32 characters. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to the credentials for your local administrator; choose a strong password of at least 8 characters. `ADMIN_NAME` is optional.
 3. Keep `SEED_SAMPLE_EVENTS=true` for a first-run showcase. The five sample events are inserted only when the events table is empty. Set it to `false` to start with a blank event list.
 4. Install dependencies and start both apps from the repository root:
