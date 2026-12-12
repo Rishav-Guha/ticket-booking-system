@@ -8,5 +8,6 @@ data/
 coverage/
 *.tsbuildinfo
 *.log
+*.bundle
 .DS_Store
 Thumbs.db
